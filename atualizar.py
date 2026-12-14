@@ -11,6 +11,7 @@ O motor de playoffs é revalidado a cada rodada, contra as 300 vagas históricas
 Antes de tudo, testes.py confere os invariantes que já quebraram — fuso, jogo
 em andamento, placar parcial vazando, códigos de franquia e taxa de empate.
 """
+import os
 import subprocess
 import sys
 
@@ -27,7 +28,11 @@ PASSOS = [
 def main():
     for i, (titulo, cmd) in enumerate(PASSOS, 1):
         print(f"\n=== {i}/{len(PASSOS)} {titulo} " + "=" * (44 - len(titulo)))
-        r = subprocess.run(cmd)
+        # UTF-8 na saida de TODO passo. O conserto por script envelhece: basta
+        # alguem escrever um sigma grego num print para a rotina voltar a
+        # morrer num passo que ja tinha feito a conta inteira.
+        env = dict(os.environ, PYTHONIOENCODING="utf-8")
+        r = subprocess.run(cmd, env=env)
         if r.returncode != 0:
             print(f"\nParou no passo {i} ({titulo}). Nada depois dele foi refeito.")
             sys.exit(r.returncode)

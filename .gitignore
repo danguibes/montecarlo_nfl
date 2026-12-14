@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 data/games.csv
 out/*.log
+
+# Veredito de encerramento: derivado, com validade de 12h, e refeito a cada
+# --refresh. Versionar ensinaria um estado vencido a quem clonasse.
+data/encerrados.json
+.atualizar.log

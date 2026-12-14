@@ -56,6 +56,80 @@ def teste_em_andamento():
     return ok
 
 
+def teste_fonte_rapida():
+    """A fonte de ESTADO manda onde conhece o jogo — e so onde conhece.
+
+    Ela entrou em 13/12/2026 porque o relogio de 6 horas segurava tres jogos
+    que o nfl.com e a ESPN ja davam como FINAL. O relogio continua existindo
+    como rede de seguranca, mas quem decide passou a ser um campo, e um campo
+    novo que decide o que entra na conta precisa das mesmas travas que o
+    relogio ganhou quando era o unico.
+
+    As tres que importam, e que so quebram em silencio:
+
+    1. veredito negativo vale (jogo adiado nao entra so porque passou das 6h);
+    2. arquivo vencido e ignorado inteiro — senao um "nao acabou" guardado sem
+       prazo tranca o jogo para sempre;
+    3. o veredito NAO vaza para outra temporada. A chave e (casa, fora), e
+       (GB, CHI) existe em 24 temporadas da base: sem o filtro, um arquivo
+       sobre dezembro de 2026 apagaria jogos de 2008 do ajuste.
+    """
+    import json
+    import os
+
+    tmp = "data/_teste_encerrados.json"
+    orig = dados.ENCERRADOS
+    ok = True
+
+    def estado(d, linha):
+        m = d[(d.season == linha.season) & (d.home_team == linha.home_team)
+              & (d.away_team == linha.away_team)]
+        return bool(m.disputado.iloc[0])
+
+    def escrever(valor, idade_h=0, temporada=None):
+        json.dump({"gerado_em": (datetime.now(timezone.utc)
+                                 - timedelta(hours=idade_h)).isoformat(),
+                   "temporada": int(temporada),
+                   "jogos": {f"{alvo.home_team}|{alvo.away_team}": valor}},
+                  open(tmp, "w", encoding="utf-8"))
+
+    try:
+        base = dados.carregar()
+        temp = int(base.season.max())
+        jogados = base[(base.season == temp) & base.disputado]
+        if not len(jogados):
+            return check("fonte rapida", True, "sem jogo disputado para usar")
+        alvo = jogados.iloc[-1]
+        # O QUE O RELOGIO DIRIA deste jogo, sozinho. Cravar True aqui foi o
+        # primeiro erro: o ultimo jogo disputado era um das 16:25 que a fonte
+        # tinha acabado de liberar e o relogio ainda segurava, entao "cai de
+        # volta no relogio" dava False e o teste reprovava codigo correto.
+        # O invariante e cair no relogio, nao dar True.
+        pelo_relogio = encerrado(alvo.gameday, alvo.gametime)
+
+        dados.ENCERRADOS = tmp
+        escrever(False, temporada=temp)
+        ok &= check("veredito negativo tira o jogo da conta",
+                    not estado(dados.carregar(), alvo))
+
+        escrever(False, idade_h=dados.VALIDADE_H + 1, temporada=temp)
+        ok &= check(f"arquivo vencido ignorado; relogio decide (={pelo_relogio})",
+                    estado(dados.carregar(), alvo) == pelo_relogio)
+
+        escrever(False, temporada=temp - 1)
+        ok &= check("veredito de uma temporada nao alcanca outra",
+                    estado(dados.carregar(), alvo) == pelo_relogio)
+
+        escrever(True, temporada=temp)
+        ok &= check("veredito positivo mantem o jogo",
+                    estado(dados.carregar(), alvo))
+    finally:
+        dados.ENCERRADOS = orig
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return ok
+
+
 def teste_placar_parcial_nao_vaza():
     """Placar de jogo em andamento não pode chegar ao resto do projeto.
 
@@ -115,7 +189,7 @@ def teste_empates():
 
 if __name__ == "__main__":
     print("invariantes:")
-    tudo = all([teste_fuso(), teste_em_andamento(),
+    tudo = all([teste_fuso(), teste_em_andamento(), teste_fonte_rapida(),
                 teste_placar_parcial_nao_vaza(), teste_franquias(),
                 teste_empates()])
     print("\n" + ("todos passaram" if tudo else "HA FALHA — nao publique"))

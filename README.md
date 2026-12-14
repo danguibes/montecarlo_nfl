@@ -398,6 +398,79 @@ pelo mesmo sorteio do modelo; só o centro muda. Assim a diferença entre as dua
 colunas de porcentagem é a diferença entre as duas margens, e não entre dois
 métodos.
 
+## Jogos que mais mexem
+
+A pergunta é a do torcedor: *se o meu time ganhar este jogo, quanto sobe?* Para
+o Green Bay em 13/12/2026, com 7–5 e 20,9% de chance de playoffs:
+
+| semana | jogo | se perder | se ganhar | swing |
+| --- | --- | ---: | ---: | ---: |
+| 14 | × BUF | 13,7% | 32,3% | **+18,6** |
+| 15 | × MIA | 9,6% | 24,2% | +14,6 |
+| 16 | @ CHI | 11,3% | 40,5% | **+29,3** |
+| 17 | × HOU | 12,5% | 29,1% | +16,6 |
+| 18 | × DET | 7,2% | 36,1% | **+28,8** |
+
+O que a tabela mostra e a intuição não mostrava: **o jogo mais importante do
+Green Bay não é contra o melhor adversário.** Buffalo é o time mais forte da
+lista e vale 18,6 pontos percentuais; Chicago na semana 16 vale 29,3 e Detroit
+na 18 vale 28,8. A diferença não é sobre quem é melhor — é sobre **contra quem
+a vaga está sendo disputada**. Vencer um rival de conferência move duas
+classificações de uma vez.
+
+### Não são duas simulações
+
+O caminho óbvio seria simular duas vezes por jogo: uma forçando a vitória,
+outra a derrota. Com 66 jogos restantes seriam 132 rodadas inteiras.
+
+Não é preciso, e isso é **exato**, não aproximado. O erro de cada jogo é
+sorteado independentemente do erro dos outros, então separar as temporadas em
+que o time venceu aquele jogo das em que perdeu dá a mesma resposta que forçar
+o resultado — de graça, na mesma passada de 20 mil.
+
+Argumento curto é exatamente o tipo de coisa que passa despercebida quando está
+errada, então ele não vale sozinho. `conferir_condicional.py` roda os **dois**
+caminhos e exige que concordem: maior diferença **0,83 pp**, maior z **1,14**.
+
+**E a primeira versão desse controle não valia nada.** Ela escolhia os jogos
+mais equilibrados, e dois dos quatro alvos saíam com `0,00% × 0,00%` e
+`99,9% × 99,9%` — times já eliminados ou já classificados, onde os dois
+caminhos concordam porque não há nada sobre o que discordar. Um controle assim
+passa de qualquer jeito, inclusive se a leitura condicional estivesse errada. O
+alvo útil é onde a probabilidade está longe das bordas **e** o swing é grande.
+
+### O que o swing não inclui
+
+**O rating dos times fica parado.** Na vida real, o Green Bay vencer Buffalo
+também diria algo sobre quanto o Green Bay vale nos jogos seguintes. Aqui o
+resultado muda a **classificação**, não a **força**. O swing é o efeito do jogo
+sobre a tabela, não sobre o time — e isso o subestima nos jogos que também
+seriam informativos sobre o nível da equipe.
+
+### Duas travas, porque uma tabela errada aqui é plausível
+
+A média dos dois ramos, pesada pela chance de cada um, tem que voltar na
+probabilidade do time. A exportação **aborta** se não fechar, e a página repete
+a conta a cada rodada do navegador. Medido: erro máximo **0,08 pp** no Python e
+**0,17 pp** no navegador — a folga cobre os empates, que ficam fora dos dois
+ramos.
+
+A trava foi testada quebrando-a de propósito: injetando 25 pontos num swing, o
+selo da página aparece com `SWING NAO RECOMPOE: 9.82 pp em GB s14 pf`. Trava
+que nunca se viu reprovar não é trava.
+
+O **erro padrão vai em coluna própria**, e não é enfeite: o ramo raro de um
+jogo desequilibrado tem poucas temporadas, e sem essa coluna ordenar por swing
+poria o ruído no topo. Onde o swing é menor que duas vezes o próprio erro
+padrão, a página marca com `≈`.
+
+### Cruzamento que não estava planejado
+
+O Python, lendo condicional, diz que GB vencendo Buffalo vai a **32,3%**. O
+navegador, refazendo a temporada com esse resultado **fixado**, chega a
+**32,8%** com 2 mil temporadas. Duas implementações, duas linguagens, dois
+caminhos — e a mesma resposta dentro do ruído.
+
 ## Dados
 
 Tudo do [nflverse](https://github.com/nflverse), sem chave, atualizado
@@ -474,6 +547,58 @@ seria pior que não ter guarda: qualquer código que leia `home_score` sem olhar
 `testes.py` trava tudo isso com relógio congelado, porque um bug que só se
 manifesta com jogo rolando não pode depender de alguém estar olhando na hora.
 Roda como primeiro passo de `atualizar.py`, sem tolerância a falha.
+
+### O relógio deixou de ser quem decide — 13/12/2026
+
+Naquele sábado o relógio segurou três jogos que já tinham acabado: LAC 41 × 18
+LV, NYG 10 × 38 SEA e LA 12 × 27 SF. Tinham começado às 16:05 e 16:25 de Nova
+York, e às 19:39 ainda não eram seis horas. O nfl.com já dizia **FINAL** nos
+três.
+
+O relógio nunca foi uma medida do fim do jogo: era um palpite sobre a duração,
+adotado porque **nenhuma fonte dava o estado**. A ESPN dá, de graça e sem
+chave: `completed`, mais `state` em `pre`/`in`/`post`. Então `placar.py` passou
+a perguntar isso, e o veredito dela manda nos dois sentidos — libera o que o
+relógio segurava, e segura o jogo adiado que o relógio liberaria.
+
+**A armadilha vem junto, e é mais crua que a do Brasileirão.** Jogo que nem
+começou vem com placar `0`, não vazio. Medido no mesmo minuto, com BUF @ GB
+ainda por começar:
+
+```
+BUF   0 @   0 GB    completed=False  STATUS_SCHEDULED
+```
+
+Quem ler só o placar registra um 0 a 0 que nunca existiu. Por isso o campo de
+estado não é conforto: é a peça que segura isso. E é a diferença que o
+Brasileirão não tinha — **duas fontes concordando num número não dizem nada
+sobre o jogo ter acabado**; um campo que diz `completed` diz.
+
+Três decisões que parecem detalhe e não são:
+
+- **A consulta acontece uma vez, no `--refresh`, e grava em
+  `data/encerrados.json`.** `carregar()` é chamado por simular, exportar, régua
+  e pelos próprios testes; rede ali tornaria tudo lento e quebrável offline.
+- **O arquivo tem validade de 12 horas.** Um "ainda não acabou" guardado sem
+  prazo trancaria o jogo para sempre. Vencido, é ignorado inteiro e o relógio
+  volta a decidir — que é o comportamento que existia antes.
+- **O veredito não atravessa temporadas.** A chave é `(casa, fora)`, e
+  `(GB, CHI)` existe em 24 temporadas da base: sem o filtro, um arquivo sobre
+  dezembro de 2026 apagaria jogos de 2008 do ajuste.
+
+As siglas foram **medidas**, não escritas de memória: dos 32 times, 30 batem
+com o nflverse e dois não — `LAR→LA` e `WSH→WAS`. Escrever o de-para no olho
+deixaria Rams e Washington fora em silêncio, e o sintoma seria um jogo que
+nunca confirma, que é o sintoma de nada.
+
+Se a fonte cair, `placar.py` avisa e devolve vazio; a rotina segue pelo
+relógio. Acelerar não pode ser motivo para a atualização falhar.
+
+E o teste do arquivo vencido **reprovou código correto na primeira tentativa**,
+por culpa do teste: ele cravava que o veredito do relógio seria `True`, e o
+jogo que ele pegou como alvo era justamente um das 16:25, que o relógio ainda
+segurava. O invariante é *cair de volta no relógio*, não *dar `True`* — e um
+teste que confere o valor em vez da regra reprova quando o mundo muda de lado.
 
 ## O que está no modelo, e o que não está
 

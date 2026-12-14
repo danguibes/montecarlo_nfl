@@ -17,6 +17,13 @@ import sys
 import numpy as np
 import pandas as pd
 
+
+# O console desta maquina e cp1252 e nao escreve "lambda" em grego; com a saida
+# redirecionada para arquivo, o Python tambem usa a codificacao local. O
+# caractere aparece no cabecalho da medicao, entao sem isto o passo 4 da rotina
+# morre com UnicodeEncodeError depois de ja ter feito a conta inteira.
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 from dados import carregar
 from modelo import ajustar, margem_esperada, prior_da_temporada
 

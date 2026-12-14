@@ -79,6 +79,28 @@ def discordancia_medida():
     }
 
 
+def swings_medidos(idx):
+    """Os swings da rodada de 20 mil temporadas do Python.
+
+    A pagina recalcula isto no navegador quando alguem fixa um resultado, pelo
+    mesmo caminho dos outros numeros. Estes aqui sao o estado inicial — a
+    versao autoritativa, com amostra grande demais para o navegador.
+    """
+    if not os.path.exists("out/condicionais.csv"):
+        sys.exit("out/condicionais.csv ausente: rode simular.py antes de exportar")
+    c = pd.read_csv("out/condicionais.csv")
+    return [
+        {"t": idx[r["time"]], "adv": idx[r["adversario"]],
+         "m": int(r["mandante"]), "sem": int(r["semana"]), "j": int(r["jogo"]),
+         "pw": round(float(r["p_vitoria"]), 1),
+         "pf": [round(float(r["playoffs_d"]), 2), round(float(r["playoffs_v"]), 2)],
+         "dv": [round(float(r["divisao_d"]), 2), round(float(r["divisao_v"]), 2)],
+         "c1": [round(float(r["cabeca1_d"]), 2), round(float(r["cabeca1_v"]), 2)],
+         "se": [round(float(r["playoffs_se"]), 2), round(float(r["divisao_se"]), 2),
+                round(float(r["cabeca1_se"]), 2)]}
+        for _, r in c.iterrows()]
+
+
 def main():
     if not os.path.exists("out/simulacao.csv"):
         sys.exit("rode simular.py antes de exportar")
@@ -128,7 +150,29 @@ def main():
         "times": times,
     }
 
+    payload["swings"] = swings_medidos({t: i for i, t in enumerate(TIMES)})
     payload.update(motor(jogos, temporada))
+
+    # O swing e lido da mesma amostra que gerou a coluna de playoffs, entao a
+    # media ponderada dos dois ramos TEM que voltar na probabilidade do time.
+    # Se algum dia o registro por simulacao sair de sincronia com o contador de
+    # cabecas, isto aparece aqui em vez de virar uma tabela plausivel e errada.
+    pf = {t["sigla"]: t["playoffs"] for t in times}
+    pior, onde = 0.0, None
+    for w in payload["swings"]:
+        sigla = TIMES[w["t"]]
+        p = w["pw"] / 100
+        recomposto = w["pf"][1] * p + w["pf"][0] * (1 - p)
+        erro = abs(recomposto - pf[sigla])
+        if erro > pior:
+            pior, onde = erro, f'{sigla} sem {w["sem"]}'
+    # Folga por empate (0,24% das temporadas ficam fora dos dois ramos) e pelo
+    # arredondamento de duas casas na exportacao.
+    if pior > 0.6:
+        sys.exit(f"swing nao recompoe a probabilidade do time: "
+                 f"{pior:.2f} pp em {onde}")
+    print(f"  swings: {len(payload['swings'])} pares, "
+          f"recomposicao fecha com erro max {pior:.2f} pp")
 
     tpl = open("web/template.html", encoding="utf-8").read()
     tpl = tpl.replace("/*__MOTOR__*/",

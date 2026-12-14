@@ -95,7 +95,81 @@ def ajustar_atual(df, temporada, lam=LAM, enc=ENC):
     return ajustar(passado, times, prior=prior, lam=lam)
 
 
-def simular(df, temporada, n=10000, seed=7):
+# Abaixo deste tamanho de ramo o swing vira ruido de amostragem e nao e
+# publicado. Com 20 mil temporadas, um jogo de 95/5 deixa 1.000 temporadas no
+# ramo raro — erro padrao de ~1,5 ponto percentual na diferenca, que ja e da
+# ordem de alguns swings de verdade.
+MIN_RAMO = 500
+
+
+def impor(forcar, ph, pa, mu, hist_res, hist_tot, rng):
+    """Re-sorteia um jogo ate o lado pedido vencer — o caminho de CONTROLE.
+
+    Existe para conferir a leitura condicional, nao para a pagina: condicionar
+    a amostra ja da a mesma resposta de graca, e por isso a pagina usa aquela.
+    Se os dois caminhos discordarem, e a leitura condicional que esta errada.
+    """
+    for g, lado in forcar.items():
+        for _ in range(60):
+            if (ph[g] > pa[g]) if lado == "H" else (ph[g] < pa[g]):
+                break
+            m = mu[g] + rng.choice(hist_res)
+            tt = rng.choice(hist_tot)
+            ph[g] = max(0, int(round((tt + m) / 2)))
+            pa[g] = max(0, int(round((tt - m) / 2)))
+        else:                                   # desfecho raro: impoe
+            meio = int(round(float(rng.choice(hist_tot)) / 2))
+            ph[g], pa[g] = (meio + 2, meio - 1) if lado == "H" else (meio - 1, meio + 2)
+    return ph, pa
+
+
+def condicionais(faltam, quem_venceu, marca, idx, marcas):
+    """Quanto cada jogo que falta move cada time, medido na mesma amostra.
+
+    Para cada jogo e cada um dos dois times, a probabilidade de playoffs,
+    divisao e cabeca 1 em duas fatias da amostra: as temporadas em que aquele
+    time venceu aquele jogo, e as em que perdeu. O swing e a diferenca.
+
+    Empate sai das duas fatias. Sao 0,24% das temporadas e nao e "ganhar" nem
+    "perder" — jogar os empates em qualquer um dos lados enviesaria o lado
+    menor justamente nos jogos equilibrados, que sao os que interessam.
+
+    O ERRO PADRAO VAI JUNTO, e nao e enfeite. O ramo raro de um jogo
+    desequilibrado tem poucas temporadas, e um swing de 2 pontos ali pode ser
+    so o sorteio. Sem essa coluna, ordenar por swing poe o ruido no topo.
+    """
+    linhas = []
+    for g in range(len(faltam)):
+        casa = faltam.home_team.iloc[g]
+        fora = faltam.away_team.iloc[g]
+        venceu_casa = quem_venceu[g] == 1
+        venceu_fora = quem_venceu[g] == 0
+        for time, ganhou, perdeu, mandante in ((casa, venceu_casa, venceu_fora, True),
+                                               (fora, venceu_fora, venceu_casa, False)):
+            nv, nd = int(ganhou.sum()), int(perdeu.sum())
+            if min(nv, nd) < MIN_RAMO:
+                continue
+            i = idx[time]
+            linha = {"jogo": g, "time": time,
+                     "adversario": fora if mandante else casa,
+                     "mandante": int(mandante),
+                     "semana": int(faltam.week.iloc[g]),
+                     "data": str(faltam.gameday.iloc[g])[:10],
+                     "p_vitoria": nv / (nv + nd) * 100,
+                     "n_vitoria": nv, "n_derrota": nd}
+            for m in marcas:
+                pv = float(marca[m][i][ganhou].mean()) * 100
+                pp = float(marca[m][i][perdeu].mean()) * 100
+                linha[f"{m}_v"] = pv
+                linha[f"{m}_d"] = pp
+                linha[f"{m}_swing"] = pv - pp
+                linha[f"{m}_se"] = float(np.sqrt(pv * (100 - pv) / nv
+                                                 + pp * (100 - pp) / nd))
+            linhas.append(linha)
+    return pd.DataFrame(linhas)
+
+
+def simular(df, temporada, n=10000, seed=7, forcar=None):
     rng = np.random.default_rng(seed)
     hist_res, hist_tot = residuos_historicos(df)
     fit = ajustar_atual(df, temporada)
@@ -124,6 +198,19 @@ def simular(df, temporada, n=10000, seed=7):
     cont_seed = np.zeros((len(TIMES), 8), int)     # 0 = fora; 1..7 = cabeça
     vitorias = np.zeros((len(TIMES), n), np.int16)
 
+    # CONDICIONAIS. Guardar, por temporada simulada, quem venceu cada jogo que
+    # falta e quem se classificou, permite ler a pergunta "e se o time ganhar
+    # este jogo?" da MESMA amostra, sem simular de novo.
+    #
+    # Isso e exato, nao aproximado: o erro de cada jogo e sorteado
+    # independentemente do erro dos outros, entao condicionar no resultado de um
+    # jogo nao mexe na distribuicao dos demais. Equivale a fixar o resultado.
+    # Ha um controle que mede isso em vez de confiar no argumento — ver
+    # conferir_condicional().
+    quem_venceu = np.zeros((len(faltam), n), np.int8)   # 1 casa, 0 fora, 2 empate
+    MARCAS = ("playoffs", "divisao", "cabeca1")
+    marca = {m: np.zeros((len(TIMES), n), bool) for m in MARCAS}
+
     for s in range(n):
         margem = mu + rng.choice(hist_res, size=len(faltam))
         total = rng.choice(hist_tot, size=len(faltam))
@@ -132,6 +219,8 @@ def simular(df, temporada, n=10000, seed=7):
         ph = np.maximum(ph, 0)
         pa = np.maximum(pa, 0)
         ph, pa = resolver_empates(ph, pa, margem, rng)
+        if forcar:
+            ph, pa = impor(forcar, ph, pa, mu, hist_res, hist_tot, rng)
 
         T = Temporada(np.concatenate([base_casa, f_casa]),
                       np.concatenate([base_fora, f_fora]),
@@ -139,10 +228,17 @@ def simular(df, temporada, n=10000, seed=7):
                       np.concatenate([base_pa, pa]))
         for t in TIMES:
             vitorias[idx[t], s] = T.v[t]
+        quem_venceu[:, s] = np.where(ph > pa, 1, np.where(ph < pa, 0, 2))
         sorteio = {t: rng.random() for t in TIMES}
         for conf in ("AFC", "NFC"):
             for pos, t in enumerate(semear(T, conf, sorteio, wc), 1):
                 cont_seed[idx[t], pos] += 1
+                i = idx[t]
+                marca["playoffs"][i, s] = True
+                if pos <= 4:
+                    marca["divisao"][i, s] = True
+                if pos == 1:
+                    marca["cabeca1"][i, s] = True
         if (s + 1) % 500 == 0:
             print(f"  {s+1}/{n}", end="\r", flush=True)
     print(" " * 30, end="\r")
@@ -162,7 +258,8 @@ def simular(df, temporada, n=10000, seed=7):
             "cabeca1_%": c[1] / n * 100,
             **{f"seed{p}_%": c[p] / n * 100 for p in range(1, 8)},
         })
-    return pd.DataFrame(linhas), {"n": n, "faltam": len(faltam),
+    swings = condicionais(faltam, quem_venceu, marca, idx, MARCAS)
+    return pd.DataFrame(linhas), swings, {"n": n, "faltam": len(faltam),
                                   "jogados": len(jogados),
                                   "casa": fit["casa"], "descanso": fit["descanso"],
                                   "rating": fit["rating"].to_dict()}
@@ -177,7 +274,7 @@ if __name__ == "__main__":
     df = carregar()
     temporada = args.temporada or int(df.season.max())
     print(f"simulando {args.n} temporadas de {temporada}…")
-    t, meta = simular(df, temporada, args.n)
+    t, swings, meta = simular(df, temporada, args.n)
     t = t.sort_values(["conf", "playoffs_%"], ascending=[True, False])
     print(f"\n{meta['jogados']} jogos disputados, {meta['faltam']} restantes")
     print(f"vantagem de casa ajustada: {meta['casa']:+.2f} pontos\n")
@@ -189,5 +286,17 @@ if __name__ == "__main__":
               .round(1).to_string(index=False))
         print()
     t.to_csv("out/simulacao.csv", index=False)
+    swings.to_csv("out/condicionais.csv", index=False)
     json.dump(meta, open("out/simulacao_meta.json", "w"), indent=1)
     print("gravado out/simulacao.csv")
+
+    if len(swings):
+        top = swings.reindex(swings.playoffs_swing.abs().sort_values(
+            ascending=False).index).head(12)
+        print(f"\nmaiores swings de playoffs ({len(swings)} pares time-jogo):")
+        for _, r in top.iterrows():
+            onde = "x" if r.mandante else "@"
+            print(f"  {r.time:>3} {onde} {r.adversario:<3} sem {r.semana:>2}  "
+                  f"{r.playoffs_d:5.1f}% -> {r.playoffs_v:5.1f}%   "
+                  f"swing {r.playoffs_swing:+5.1f} pp  (+-{r.playoffs_se:.1f})")
+    print("gravado out/condicionais.csv")
