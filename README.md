@@ -471,6 +471,56 @@ navegador, refazendo a temporada com esse resultado **fixado**, chega a
 **32,8%** com 2 mil temporadas. Duas implementações, duas linguagens, dois
 caminhos — e a mesma resposta dentro do ruído.
 
+## Meu time
+
+Um seletor no alto da página escolhe um time. A escolha fica **no aparelho**, e
+a partir dela o time ganha um painel próprio e sai realçado nas seis tabelas e
+na lista de jogos.
+
+O painel não faz conta nova: é a mesma medição das seções abaixo, filtrada. Os
+cartões são a probabilidade de playoffs, divisão e cabeça de chave, e a tabela
+é a dos swings só com os jogos daquele time, do que mais mexe para o que menos
+mexe.
+
+**Fica no aparelho, não numa conta.** A página é um arquivo estático sem
+servidor e sem login, e para quem mais a escolha valeria? Guardar no navegador
+é a resposta do tamanho do problema.
+
+### As três coisas que custaram cuidado
+
+**1. `localStorage` levanta exceção.** Não devolve nulo: *levanta exceção*, no
+modo privado do Safari, com cookies de terceiros bloqueados, dentro de iframe.
+Uma exceção solta no boot deixaria a página **em branco** — um recurso de
+conforto derrubando a página inteira. Toda leitura e escrita passa por
+`try/catch`, e sem armazenamento a escolha simplesmente vale só naquela visita.
+
+Isso **não é teórico, e não foi previsão**: o painel de navegador em que eu
+conferia serve `file://` como `data:`, e ali o armazenamento é bloqueado. A
+página funcionou, e o teste de persistência devolveu `INDISPONIVEL`. Foi a
+trava sendo exercitada por acidente — e a prova de que ela precisava existir.
+
+Foi também a lembrança de que **conferir num contexto não é conferir**. Subi um
+servidor local de verdade para medir o ciclo completo: escolher, recarregar,
+voltar.
+
+**2. O valor guardado é conferido contra a lista de times.** Sem isso, um
+código antigo — ou uma mão editando o armazenamento — deixaria a escolha
+apontando para um time que não existe, e o painel sairia **vazio sem ninguém
+entender por quê**. Plantei `OAKLAND_RAIDERS_1976` no armazenamento e recarreguei:
+volta para "nenhum", a página inteira viva.
+
+**3. A cor do time é marcador, nunca fundo de texto.** As 32 cores vêm da mesma
+fonte pública que já diz quais jogos acabaram — 64 hexadecimais escritos à mão
+seriam 64 chances de errar em silêncio, porque cor trocada não quebra nada e
+ninguém confere. Mas elas vão de amarelo claro a preto, e usar qualquer uma
+como fundo quebraria o contraste da leitura em metade dos times. Então a cor é
+barra de 3px e quadradinho; o realce em si sai do tema, que já foi pensado para
+claro e escuro.
+
+`cores.py` **não entra na rotina diária** de propósito: identidade visual muda a
+cada muitos anos, e uma chamada de rede a mais por dia só acrescentaria um jeito
+de a rotina falhar.
+
 ## Dados
 
 Tudo do [nflverse](https://github.com/nflverse), sem chave, atualizado

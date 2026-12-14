@@ -55,6 +55,28 @@
   .hm td{padding:0;border:none;text-align:center;font-size:10px}
   .hm th{padding:0 0 6px;font-size:10px;text-transform:none;letter-spacing:0}
   .hm td div{padding:4px 0;border-radius:2px}
+  /* MEU TIME. A cor vem de --favcor, posta no :root quando alguem escolhe.
+     Ela e so marcador — barra de 3px e quadradinho —, nunca fundo de texto:
+     as 32 cores vao de amarelo claro a preto, e usar qualquer uma como fundo
+     quebraria o contraste da leitura em metade dos times. O realce em si sai
+     do tema, que ja foi pensado para os dois modos. */
+  .meu{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .meu label{font-size:11.5px;color:var(--mut);text-transform:uppercase;
+             letter-spacing:.05em;font-weight:700}
+  .meu select{font:inherit;font-size:13.5px;background:var(--card);color:var(--ink);
+              border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+  tr.fav td{background:var(--accent-soft)}
+  tr.fav td:first-child{box-shadow:inset 3px 0 0 var(--favcor,var(--accent))}
+  .fxrow.fav{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--favcor,var(--accent))}
+  .ptopo{display:flex;gap:12px;align-items:flex-start;margin-bottom:6px}
+  .pdot{width:15px;height:15px;border-radius:4px;flex:0 0 auto;margin-top:4px;
+        background:var(--favcor,var(--accent));border:1px solid var(--line)}
+  .pbig{font-size:22px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .pgrade{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));
+          gap:12px;margin:14px 0 4px}
+  .pcard{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+  .pcard span{display:block;font-size:11.5px;color:var(--mut);text-transform:uppercase;
+              letter-spacing:.04em;font-weight:700;margin-bottom:2px}
   .note{color:var(--mut);font-size:13px;line-height:1.65;margin-top:14px}
   .note a{color:var(--accent);text-decoration:none;font-weight:600}
   .note a:hover{text-decoration:underline}
@@ -132,7 +154,26 @@
 <header>
   <h1>NFL 2026 — Monte Carlo</h1>
   <p class="sub" id="hdr"></p>
+  <div class="meu">
+    <label for="fav">Meu time</label>
+    <select id="fav"></select>
+    <span class="sub" id="favdica"></span>
+  </div>
 </header>
+
+<section id="paineltime" hidden>
+  <div class="ptopo">
+    <span class="pdot"></span>
+    <div>
+      <h2 id="pnome"></h2>
+      <p class="sub" id="psub"></p>
+    </div>
+  </div>
+  <div class="pgrade" id="pgrade"></div>
+  <h3>O que cada jogo que falta vale</h3>
+  <div class="scroll"><table id="ptab"></table></div>
+  <p class="note" id="pnota"></p>
+</section>
 
 <section>
   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap">
@@ -275,7 +316,7 @@ function tabela(alvo, conf){
   let h = `<thead><tr><th>Time</th><th>Hoje</th><th>Vitórias</th>
            <th>Playoffs</th><th>Divisão</th><th>Cabeça 1</th></tr></thead><tbody>`;
   for (const t of ts){
-    h += `<tr><td class="nm">${t.nome}</td>
+    h += `<tr${ehFav(t.sigla)}><td class="nm">${t.nome}</td>
       <td class="reg">${t.v}-${t.d}${t.e ? '-'+t.e : ''}</td>
       <td class="reg">${t.vmed.toFixed(1)}<span style="opacity:.6"> (${t.vp10}–${t.vp90})</span></td>
       ${barra(t.playoffs,'pf', BASE_NAV && dlt(t.playoffs, BASE_NAV[t.sigla].playoffs, n))}
@@ -293,7 +334,7 @@ function heat(alvo, conf){
   for (let p = 1; p <= n; p++) h += `<th>${p}º</th>`;
   h += '<th>Fora</th></tr></thead><tbody>';
   for (const t of ts){
-    h += `<tr><td style="text-align:left;font-weight:600;font-size:12px;white-space:nowrap">${t.nome}</td>`;
+    h += `<tr${ehFav(t.sigla)}><td style="text-align:left;font-weight:600;font-size:12px;white-space:nowrap">${t.nome}</td>`;
     for (let p = 1; p <= n; p++){
       const v = t.seeds[p-1] || 0;
       const a = Math.min(1, Math.sqrt(v/100)*1.3);
@@ -314,7 +355,7 @@ function ratings(){
   ts.forEach((t, i) => {
     const w = Math.abs(t.rating) / mx * 100;
     const cor = t.rating >= 0 ? 'var(--alta)' : 'var(--baixa)';
-    h += `<tr><td class="reg">${i+1}</td><td class="nm">${t.nome}</td>
+    h += `<tr${ehFav(t.sigla)}><td class="reg">${i+1}</td><td class="nm">${t.nome}</td>
       <td class="reg">${t.conf}</td><td class="reg">${t.divisao.split(' ')[1]}</td>
       <td class="cell"><i style="width:${w}%;background:${cor}"></i>
       <span>${t.rating >= 0 ? '+' : '−'}${Math.abs(t.rating).toFixed(1)}</span></td></tr>`;
@@ -384,7 +425,7 @@ function tabelaSpread(){
   for (const f of ordenados){
     const gap = f.mu - f.sp;
     const larg = Math.round(Math.abs(gap) / maxGap * 46);
-    h += `<tr><td class="jogo"><strong>${D.siglas[f.h]}</strong>`
+    h += `<tr${ehFav(D.siglas[f.h], D.siglas[f.a])}><td class="jogo"><strong>${D.siglas[f.h]}</strong>`
       + ` <span style="color:var(--mut)">x</span> <strong>${D.siglas[f.a]}</strong></td>`
       + `<td class="reg">${f.sem}</td>`
       + `<td>${sinal(f.mu, 1)}</td>`
@@ -409,6 +450,131 @@ function tabelaSpread(){
     + `capricho: ela cobre ${D.faltam ? Math.round(100*ordenados.length/D.faltam) : 0}% `
     + `dos jogos que faltam, e um modelo que dependesse dela não simularia a `
     + `temporada até o fim.`;
+}
+
+/* ===================== meu time ===================== */
+/* Guardado no aparelho, nao numa conta: a pagina e um arquivo estatico sem
+   servidor e sem login, e a escolha nao vale nada para mais ninguem.
+
+   localStorage LEVANTA EXCECAO em alguns contextos — modo privado do Safari,
+   cookies de terceiros bloqueados, iframe sem permissao. Uma excecao solta no
+   boot deixaria a pagina EM BRANCO, trocando um recurso de conforto por uma
+   pagina quebrada. Por isso toda leitura e escrita passa por try/catch, e sem
+   armazenamento a escolha simplesmente vale so nesta visita. */
+const CHAVE_FAV = 'montecarlo_nfl.time';
+let FAV = null;
+
+function lerFav(){
+  let v = null;
+  try { v = localStorage.getItem(CHAVE_FAV); } catch (e) { return null; }
+  /* O valor guardado e conferido contra a lista de times desta temporada. Sem
+     isto, um codigo antigo — ou uma mao editando o armazenamento — deixaria
+     FAV apontando para um time que nao existe, e o painel sairia vazio sem
+     ninguem entender por que. */
+  return (v && D.siglas.indexOf(v) >= 0) ? v : null;
+}
+
+function gravarFav(v){
+  try { v ? localStorage.setItem(CHAVE_FAV, v) : localStorage.removeItem(CHAVE_FAV); }
+  catch (e) { /* sem armazenamento: a escolha vale so nesta visita */ }
+}
+
+function ehFav(...siglas){
+  return (FAV && siglas.indexOf(FAV) >= 0) ? ' class="fav"' : '';
+}
+
+function montarSeletor(){
+  const sel = document.getElementById('fav');
+  const porDiv = {};
+  for (const t of D.times) (porDiv[t.divisao] = porDiv[t.divisao] || []).push(t);
+  let h = '<option value="">— nenhum —</option>';
+  for (const d of Object.keys(porDiv).sort())
+    h += `<optgroup label="${d}">`
+       + porDiv[d].sort((a, b) => a.nome.localeCompare(b.nome))
+                  .map(t => `<option value="${t.sigla}">${t.nome}</option>`).join('')
+       + '</optgroup>';
+  sel.innerHTML = h;
+  sel.value = FAV || '';
+}
+
+function aplicarFav(sigla, gravar){
+  FAV = (sigla && D.siglas.indexOf(sigla) >= 0) ? sigla : null;
+  if (gravar) gravarFav(FAV);
+  const cor = (D.cores && D.cores[FAV]) || '';
+  document.documentElement.style.setProperty('--favcor', cor || 'var(--accent)');
+  document.getElementById('fav').value = FAV || '';
+  document.getElementById('favdica').textContent = FAV
+    ? 'fica guardado neste aparelho'
+    : 'destaca os jogos e as linhas do time em toda a página';
+  redesenhar();
+  ratings();
+  tabelaSpread();
+  renderJogos();
+}
+
+function painelTime(){
+  const sec = document.getElementById('paineltime');
+  if (!FAV){ sec.hidden = true; return; }
+  sec.hidden = false;
+
+  const t = valores(D.times.find(x => x.sigla === FAV));
+  const n = NAV ? +document.getElementById('n').value : D.n;
+  document.getElementById('pnome').textContent = t.nome;
+  document.getElementById('psub').textContent =
+    `${t.v}-${t.d}${t.e ? '-' + t.e : ''} · ${t.divisao} · força `
+    + `${t.rating >= 0 ? '+' : '−'}${Math.abs(t.rating).toFixed(1)} pontos`;
+
+  /* O "%" vai junto. Nas tabelas o cabecalho da a unidade; num cartao solto,
+     "21" sozinho nao diz se e porcentagem, vitoria ou posicao. */
+  const cartao = (rot, v, base) =>
+    `<div class="pcard"><span>${rot}</span><div class="pbig">${fmt(v)}`
+    + `${v < 0.05 ? '' : '%'}${BASE_NAV ? dlt(v, base, n) : ''}</div></div>`;
+  const b = BASE_NAV && BASE_NAV[FAV];
+  document.getElementById('pgrade').innerHTML =
+      cartao('Playoffs', t.playoffs, b && b.playoffs)
+    + cartao('Divisão', t.divisao_pct, b && b.divisao_pct)
+    + cartao('Cabeça 1', t.cabeca1, b && b.cabeca1)
+    + `<div class="pcard"><span>Vitórias</span><div class="pbig">`
+      + `${t.vmed.toFixed(1)}</div></div>`;
+
+  /* Os jogos do time, do que mais mexe para o que menos mexe. E a mesma
+     tabela da seção de swings, filtrada — nao uma segunda conta. */
+  const meus = (SWINGS || []).filter(w => D.siglas[w.t] === FAV)
+    .sort((x, y) => Math.abs(y.pf[1] - y.pf[0]) - Math.abs(x.pf[1] - x.pf[0]));
+  const tab = document.getElementById('ptab');
+  const nota = document.getElementById('pnota');
+
+  if (!meus.length){
+    tab.innerHTML = '';
+    nota.textContent = (D.faltam_jogos || []).some(f => D.siglas[f.h] === FAV || D.siglas[f.a] === FAV)
+      ? 'Todos os jogos deste time já têm resultado fixado acima.'
+      : 'Este time não tem mais jogos nesta temporada regular.';
+    return;
+  }
+
+  let h = `<thead><tr><th>Jogo</th><th>S</th><th>Vence</th>
+           <th>Se perder</th><th>Se ganhar</th><th>Swing</th></tr></thead><tbody>`;
+  const mx = Math.max(...meus.map(w => Math.abs(w.pf[1] - w.pf[0])));
+  for (const w of meus){
+    const sw = w.pf[1] - w.pf[0];
+    const larg = mx ? Math.round(Math.abs(sw) / mx * 46) : 0;
+    h += `<tr><td class="jogo"><span style="color:var(--mut)">${w.m ? 'x' : '@'}</span> `
+      + `<strong>${D.siglas[w.adv]}</strong></td>`
+      + `<td class="reg">${w.sem}</td>`
+      + `<td class="reg">${w.pw.toFixed(0)}%</td>`
+      + `<td class="reg">${w.pf[0].toFixed(1).replace('.',',')}%</td>`
+      + `<td class="reg">${w.pf[1].toFixed(1).replace('.',',')}%</td>`
+      + `<td class="gap">${sinal(sw, 1)}`
+      + `<span class="gapbar" style="width:${larg}px"></span></td></tr>`;
+  }
+  tab.innerHTML = h + '</tbody>';
+
+  const top = meus[0], sw = top.pf[1] - top.pf[0];
+  nota.innerHTML = `O jogo que mais mexe com o ${t.nome} é `
+    + `<strong>${top.m ? 'contra' : 'fora, contra'} ${D.siglas[top.adv]} na semana `
+    + `${top.sem}</strong>: ${sinal(sw,1).replace('+','')} pontos percentuais entre `
+    + `perder e ganhar. Não é necessariamente o adversário mais forte — o que pesa `
+    + `é contra quem a vaga está sendo disputada.`;
 }
 
 /* ===================== jogos que mais mexem ===================== */
@@ -512,7 +678,7 @@ function tabelaSwing(){
        sorteio. Marcar isso e o que impede a ordenacao de pendurar ruido no
        topo quando a lista fica curta. */
     const fraco = Math.abs(sw) < 2 * ep;
-    h += `<tr><td class="jogo"><strong>${D.siglas[w.t]}</strong></td>`
+    h += `<tr${ehFav(D.siglas[w.t], D.siglas[w.adv])}><td class="jogo"><strong>${D.siglas[w.t]}</strong></td>`
       + `<td class="jogo" style="color:var(--mut)">${w.m ? 'x' : '@'} `
       + `<strong style="color:var(--ink)">${D.siglas[w.adv]}</strong></td>`
       + `<td class="reg">${w.sem}</td>`
@@ -760,7 +926,8 @@ function renderJogos(){
     const k = CEN[i];
     const dt = f.data ? f.data.slice(8,10) + '/' + f.data.slice(5,7) : '';
     const ab = ABERTO === i;
-    h += `<div class="fxrow"><div class="fxwho" data-abre="${i}">
+    const meu = FAV && (D.siglas[f.h] === FAV || D.siglas[f.a] === FAV) ? ' fav' : '';
+    h += `<div class="fxrow${meu}"><div class="fxwho" data-abre="${i}">
       <span class="fxsem">S${f.sem} ${dt}</span>
       <strong>${D.siglas[f.h]}</strong> <span style="color:var(--mut)">x</span>
       <strong>${D.siglas[f.a]}</strong>
@@ -788,6 +955,7 @@ function redesenhar(){
   heat('hafc','AFC'); heat('hnfc','NFC');
   tabelaSwing();
   conferirSwings();
+  painelTime();
 }
 
 function rodar(){
@@ -844,6 +1012,7 @@ document.getElementById('tsp').onclick = e => {
   tabelaSpread();
 };
 document.getElementById('n').onchange = rodar;
+document.getElementById('fav').onchange = e => aplicarFav(e.target.value, true);
 document.getElementById('msw').onchange = e => { MSW = e.target.value; tabelaSwing(); };
 document.getElementById('findsw').oninput = tabelaSwing;
 document.getElementById('tsw').onclick = e => {
@@ -863,9 +1032,9 @@ tabelaSpread();
 // Estado inicial: os swings das 20 mil temporadas do Python. O navegador os
 // recalcula, pelo mesmo caminho, assim que alguem fixa um resultado.
 SWINGS = D.swings;
-redesenhar();
-ratings();
-renderJogos();
+FAV = lerFav();
+montarSeletor();
+aplicarFav(FAV, false);
 
 // O motor portado passa pelo MESMO teste de aceitacao do Python, aqui dentro.
 setTimeout(() => {

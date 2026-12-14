@@ -79,6 +79,19 @@ def discordancia_medida():
     }
 
 
+def cores_dos_times():
+    """Cores de data/cores.json, buscadas por cores.py. Ausente, a pagina usa
+    o azul do tema — o destaque do time favorito funciona sem elas."""
+    if not os.path.exists("data/cores.json"):
+        print("  (data/cores.json ausente: destaque sai na cor do tema)")
+        return {}
+    c = json.load(open("data/cores.json", encoding="utf-8"))
+    faltando = [t for t in TIMES if t not in c]
+    if faltando:
+        sys.exit(f"cores.json incompleto, sem {faltando}: rode cores.py")
+    return {t: c[t]["cor"] for t in TIMES}
+
+
 def swings_medidos(idx):
     """Os swings da rodada de 20 mil temporadas do Python.
 
@@ -150,6 +163,7 @@ def main():
         "times": times,
     }
 
+    payload["cores"] = cores_dos_times()
     payload["swings"] = swings_medidos({t: i for i, t in enumerate(TIMES)})
     payload.update(motor(jogos, temporada))
 

@@ -7,3 +7,6 @@ out/*.log
 # --refresh. Versionar ensinaria um estado vencido a quem clonasse.
 data/encerrados.json
 .atualizar.log
+
+# servidor local so para conferir a pagina; nao e do projeto
+.claude/
